@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fire HD 8 StandBy</title>
+  <style>
+    :root {
+      --bg-color: #000000;
+      --card-bg: #111317;
+      --sub-card-bg: rgba(255, 255, 255, 0.035);
+      --text-primary: #f5f7fa;
+      --text-secondary: #9aa3b2;
+      --accent-color: #4da3ff;
+      --temp-high: #ff6b6b;
+      --temp-low: #5c9eff;
+      --divider: #22262e;
+      --aq-good: #34c759;
+      --aq-mod: #ffd60a;
+      --aq-bad: #ff9f0a;
+      --aq-verybad: #ff453a;
+    }
+
+    /* 야간 모드 (22:00 ~ 06:00 자동 전환 또는 화면 터치로 수동 토글) */
+    body.night-mode {
+      --bg-color: #000000;
+      --card-bg: #0a0202;
+      --sub-card-bg: rgba(255, 59, 48, 0.05);
+      --text-primary: #ff3b30;
+      --text-secondary: #9e241d;
+      --accent-color: #ff453a;
+      --temp-high: #ff453a;
+      --temp-low: #b82d25;
+      --divider: #290907;
+      --aq-good: #ff453a;
+      --aq-mod: #ff453a;
+      --aq-bad: #ff453a;
+      --aq-verybad: #ff453a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      word-break: keep-all;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans KR", "Roboto", sans-serif;
+      overflow: hidden;
+    }
+
+    /* 기본: 가로 모드 (좌우 2분할) */
+    .container {
+      display: flex;
+      flex-direction: row;
+      width: 100vw;
+      height: 100vh;
+      padding: clamp(10px, 1.8vmin, 22px);
+      gap: clamp(10px, 1.8vmin, 22px);
+      transition: transform 1.5s ease-in-out;
+    }
+
+    /* 세로 모드 감지 시 상하 2분할로 자동 전환 */
+    @media (orientation: portrait) {
+      .container {
+        flex-direction: column;
+      }
+      .clock-panel {
+        flex: 1 !important;
+      }
+      .weather-panel {
+        flex: 1 !important;
+      }
+    }
+
+    .panel {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background-color: var(--card-bg);
+      border-radius: clamp(18px, 3vmin, 28px);
+      padding: clamp(14px, 2.3vmin, 24px) clamp(14px, 2.2vmin, 24px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1px solid var(--divider);
+    }
+
+    /* 왼쪽(상단): 대형 24시간제 시계 + 월간 달력 */
+    .clock-panel {
+      flex: 1.05;
+      justify-content: space-between;
+      align-items: center;
+      padding: clamp(12px, 2.0vh, 20px) clamp(12px, 1.8vw, 22px);
+    }
+
+    /* 달력을 제외한 상단 영역의 정중앙에 시계 배치 */
+    .time-row {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 0.92;
+      white-space: nowrap;
+      width: 100%;
+    }
+
+    .time-main {
+      font-size: clamp(5.0rem, 11.8vw, 10.2rem);
+      font-weight: 800;
+      letter-spacing: -4px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    @media (orientation: portrait) {
+      .time-main { font-size: clamp(5.4rem, 17.5vw, 9.8rem); }
+    }
+
+    /* 달력 영역 */
+    .calendar-wrapper {
+      width: 100%;
+      flex-shrink: 0;
+      background-color: var(--sub-card-bg);
+      border: 1px solid var(--divider);
+      border-radius: 18px;
+      padding: clamp(9px, 1.4vh, 14px) clamp(8px, 1.2vw, 14px);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(4px, 0.8vh, 8px);
+    }
+
+    .cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 6px;
+      font-size: clamp(1.0rem, 1.6vw, 1.35rem);
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .cal-today-summary {
+      font-size: clamp(0.86rem, 1.25vw, 1.08rem);
+      font-weight: 700;
+      color: var(--accent-color);
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      row-gap: clamp(2px, 0.45vh, 5px);
+      column-gap: 2px;
+      align-items: center;
+    }
+
+    .cal-weekday {
+      font-size: clamp(0.8rem, 1.2vw, 1.0rem);
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding-bottom: 3px;
+    }
+
+    .cal-weekday.sun { color: var(--temp-high); }
+    .cal-weekday.sat { color: var(--temp-low); }
+
+    /* 날짜 + 공휴일명 2줄 배치 셀 */
+    .cal-day {
+      height: clamp(34px, 5.1vh, 46px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      padding: 1px 2px;
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    .cal-num {
+      font-size: clamp(0.92rem, 1.45vw, 1.22rem);
+      font-weight: 700;
+      line-height: 1.08;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cal-hol-name {
+      font-size: clamp(0.56rem, 0.82vw, 0.72rem);
+      font-weight: 700;
+      line-height: 1.05;
+      margin-top: 1px;
+      white-space: nowrap;
+      letter-spacing: -0.4px;
+    }
+
+    /* 일요일 및 한국 법정 공휴일 빨간색 표시 */
+    .cal-day.sun,
+    .cal-day.holiday {
+      color: var(--temp-high);
+    }
+
+    .cal-day.sat { color: var(--temp-low); }
+    .cal-day.empty { visibility: hidden; }
+
+    /* 오늘 날짜 강조 */
+    .cal-day.today {
+      background-color: var(--accent-color);
+      color: #000000 !important;
+      box-shadow: 0 0 10px rgba(77, 163, 255, 0.35);
+    }
+
+    .cal-day.today .cal-num {
+      font-weight: 900;
+    }
+
+    body.night-mode .cal-day.today {
+      box-shadow: none;
+    }
+
+    /* 오른쪽(하단): 반응형 날씨 영역 */
+    .weather-panel {
+      flex: 0.95;
+    }
+
+    .weather-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(0.85rem, 1.35vw, 1.15rem);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      gap: 8px;
+    }
+
+    .location-text {
+      font-weight: 700;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 현재 날씨 */
+    .current-weather {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 0;
+      gap: 8px;
+    }
+
+    .current-left {
+      display: flex;
+      align-items: center;
+      gap: clamp(8px, 1.3vw, 14px);
+      white-space: nowrap;
+    }
+
+    .weather-icon-big {
+      font-size: clamp(2.6rem, 5.2vw, 4.4rem);
+      line-height: 1;
+    }
+
+    .current-temp {
+      font-size: clamp(2.8rem, 5.6vw, 4.7rem);
+      font-weight: 800;
+      letter-spacing: -2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .current-meta {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .weather-desc {
+      font-size: clamp(1.1rem, 2.0vw, 1.6rem);
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .today-minmax {
+      font-size: clamp(1.0rem, 1.75vw, 1.4rem);
+      font-weight: 700;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .high { color: var(--temp-high); }
+    .low { color: var(--temp-low); }
+
+    /* 미세먼지 바 (등급 배지 강조) */
+    .air-quality-bar {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      background-color: var(--sub-card-bg);
+      border: 1px solid var(--divider);
+      border-radius: 16px;
+      padding: clamp(7px, 1.2vh, 11px) clamp(10px, 1.5vw, 16px);
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    .aq-item {
+      display: flex;
+      align-items: center;
+      gap: clamp(6px, 0.9vw, 10px);
+      white-space: nowrap;
+    }
+
+    .aq-label {
+      color: var(--text-secondary);
+      font-weight: 700;
+      font-size: clamp(0.95rem, 1.45vw, 1.25rem);
+      white-space: nowrap;
+    }
+
+    .aq-badge {
+      padding: clamp(3px, 0.5vh, 5px) clamp(9px, 1.2vw, 14px);
+      border-radius: 9px;
+      font-weight: 800;
+      font-size: clamp(0.9rem, 1.35vw, 1.2rem);
+      color: #000;
+      background-color: var(--aq-good);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* 시간대별 기온 및 강수확률 영역 */
+    .hourly-section {
+      border-top: 1px solid var(--divider);
+      padding-top: clamp(8px, 1.2vh, 12px);
+    }
+
+    .section-title {
+      font-size: clamp(0.76rem, 1.1vw, 0.92rem);
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: clamp(5px, 0.9vh, 8px);
+      display: flex;
+      justify-content: space-between;
+      white-space: nowrap;
+    }
+
+    .hourly-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: clamp(5px, 0.9vw, 9px);
+    }
+
+    .hourly-item {
+      background-color: var(--sub-card-bg);
+      border-radius: 14px;
+      padding: clamp(6px, 1vh, 9px) 4px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .h-time {
+      font-size: clamp(0.76rem, 1.1vw, 0.9rem);
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .h-temp {
+      font-size: clamp(0.98rem, 1.55vw, 1.28rem);
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .h-prob {
+      font-size: clamp(0.76rem, 1.1vw, 0.92rem);
+      font-weight: 600;
+      color: var(--accent-color);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 3일 예보 영역 */
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(6px, 1.0vw, 10px);
+      border-top: 1px solid var(--divider);
+      padding-top: clamp(8px, 1.3vh, 13px);
+    }
+
+    .forecast-item {
+      background-color: var(--sub-card-bg);
+      border-radius: 16px;
+      padding: clamp(7px, 1.1vh, 10px) 5px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }
+
+    .f-day {
+      font-size: clamp(0.82rem, 1.25vw, 1.05rem);
+      font-weight: 700;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .f-icon {
+      font-size: clamp(1.35rem, 2.2vw, 1.8rem);
+    }
+
+    .f-temps {
+      font-size: clamp(0.85rem, 1.3vw, 1.08rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-hint {
+      position: fixed;
+      bottom: 4px;
+      right: 20px;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      opacity: 0.4;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="mainContainer">
+    <!-- 왼쪽: 초대형 24시간제 시계 + 무기한 자동 공휴일(명칭 포함) 달력 -->
+    <section class="panel clock-panel">
+      <div class="time-row">
+        <span class="time-main" id="timeText">21:38</span>
+      </div>
+
+      <div class="calendar-wrapper">
+        <div class="cal-header">
+          <span id="calMonthTitle">2026년 12월</span>
+          <span class="cal-today-summary" id="calTodayBadge">7일 (월)</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+    </section>
+
+    <!-- 오른쪽: 날씨 + 미세먼지 + 시간대별 기온/강수확률 + 3일 예보 -->
+    <section class="panel weather-panel">
+      <div class="weather-header">
+        <span class="location-text" id="locationName">📍 위치 확인 중...</span>
+        <span id="updateTime">업데이트 대기</span>
+      </div>
+
+      <!-- 현재 날씨 -->
+      <div class="current-weather">
+        <div class="current-left">
+          <div class="weather-icon-big" id="curIcon">⛅</div>
+          <div class="current-temp" id="curTemp">--°</div>
+        </div>
+        <div class="current-meta">
+          <div class="weather-desc" id="curDesc">날씨 불러오는 중</div>
+          <div class="today-minmax">
+            <span class="low" id="todayLow">--°</span> / <span class="high" id="todayHigh">--°</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 미세먼지 (등급 배지만 크게 표시) -->
+      <div class="air-quality-bar">
+        <div class="aq-item">
+          <span class="aq-label">미세먼지</span>
+          <span class="aq-badge" id="pm10Badge">-</span>
+        </div>
+        <div class="aq-item">
+          <span class="aq-label">초미세먼지</span>
+          <span class="aq-badge" id="pm25Badge">-</span>
+        </div>
+      </div>
+
+      <!-- 시간대별 기온변화 및 강수확률 -->
+      <div class="hourly-section">
+        <div class="section-title">
+          <span>시간대별 기온 · 강수확률</span>
+          <span>3시간 간격</span>
+        </div>
+        <div class="hourly-grid" id="hourlyGrid">
+          <div class="hourly-item"><div class="h-time">--시</div><div class="h-temp">--°</div><div class="h-prob">💧 --%</div></div>
+          <div class="hourly-item"><div class="h-time">--시</div><div class="h-temp">--°</div><div class="h-prob">💧 --%</div></div>
+          <div class="hourly-item"><div class="h-time">--시</div><div class="h-temp">--°</div><div class="h-prob">💧 --%</div></div>
+          <div class="hourly-item"><div class="h-time">--시</div><div class="h-temp">--°</div><div class="h-prob">💧 --%</div></div>
+        </div>
+      </div>
+
+      <!-- 3일 예보 -->
+      <div class="forecast-grid" id="forecastGrid">
+        <div class="forecast-item"><div class="f-day">--/--(-)</div><div class="f-icon">-</div><div class="f-temps">--° / --°</div></div>
+        <div class="forecast-item"><div class="f-day">--/--(-)</div><div class="f-icon">-</div><div class="f-temps">--° / --°</div></div>
+        <div class="forecast-item"><div class="f-day">--/--(-)</div><div class="f-icon">-</div><div class="f-temps">--° / --°</div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="status-hint">화면 터치: 전체화면 / 야간모드 전환</div>
+
+  <script>
+    const FALLBACK_COORDS = { lat: 36.4800, lon: 127.2890, name: "세종특별자치시" };
+    let manualNightOverride = null;
+    let lastRenderedDateKey = "";
+
+    const holidayCache = new Map();
+
+    const lunarFormatter = new Intl.DateTimeFormat("en-US-u-ca-chinese", {
+      month: "numeric",
+      day: "numeric",
+      timeZone: "Asia/Seoul"
+    });
+
+    function toDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function addDays(dateObj, delta) {
+      const copy = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      copy.setDate(copy.getDate() + delta);
+      return copy;
+    }
+
+    function getLunarMonthDay(dateObj) {
+      const safeDate = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate(), 12, 0, 0);
+      const parts = lunarFormatter.formatToParts(safeDate);
+      const monthPart = parts.find(p => p.type === "month")?.value || "";
+      const dayPart = parts.find(p => p.type === "day")?.value || "";
+      const isLeap = monthPart.includes("bis");
+      const month = parseInt(monthPart.replace(/\D/g, ""), 10);
+      const day = parseInt(dayPart.replace(/\D/g, ""), 10);
+      return { month, day, isLeap };
+    }
+
+    function getKoreanHolidaysForYear(year) {
+      if (holidayCache.has(year)) {
+        return holidayCache.get(year);
+      }
+
+      const holidayMap = new Map();
+
+      const solarRules = [
+        [1, 1, "신정", false],
+        [3, 1, "삼일절", true],
+        [5, 5, "어린이날", true],
+        [6, 6, "현충일", false],
+        [8, 15, "광복절", true],
+        [10, 3, "개천절", true],
+        [10, 9, "한글날", true],
+        [12, 25, "성탄절", true]
+      ];
+
+      const singleSubstituteTargets = [];
+      const seollalGroup = [];
+      const chuseokGroup = [];
+
+      for (const [m, d, name, hasSub] of solarRules) {
+        const dt = new Date(year, m - 1, d);
+        holidayMap.set(toDateKey(dt), name);
+        if (hasSub) singleSubstituteTargets.push(dt);
+      }
+
+      const cursor = new Date(year, 0, 1);
+      const endOfYear = new Date(year, 11, 31);
+
+      while (cursor <= endOfYear) {
+        const { month, day, isLeap } = getLunarMonthDay(cursor);
+
+        if (!isLeap) {
+          if (month === 1 && day === 1) {
+            const dPrev = addDays(cursor, -1);
+            const dCurr = addDays(cursor, 0);
+            const dNext = addDays(cursor, 1);
+            holidayMap.set(toDateKey(dPrev), "설연휴");
+            holidayMap.set(toDateKey(dCurr), "설날");
+            holidayMap.set(toDateKey(dNext), "설연휴");
+            seollalGroup.push(dPrev, dCurr, dNext);
+          } else if (month === 4 && day === 8) {
+            const dBuddha = addDays(cursor, 0);
+            const key = toDateKey(dBuddha);
+            if (holidayMap.has(key)) {
+              holidayMap.set(key, `${holidayMap.get(key)}·석탄일`);
+            } else {
+              holidayMap.set(key, "석탄일");
+            }
+            singleSubstituteTargets.push(dBuddha);
+          } else if (month === 8 && day === 15) {
+            const dPrev = addDays(cursor, -1);
+            const dCurr = addDays(cursor, 0);
+            const dNext = addDays(cursor, 1);
+            const setChuseokName = (dt, label) => {
+              const k = toDateKey(dt);
+              if (holidayMap.has(k)) {
+                holidayMap.set(k, `${holidayMap.get(k)}·${label}`);
+              } else {
+                holidayMap.set(k, label);
+              }
+            };
+            setChuseokName(dPrev, "추석연휴");
+            setChuseokName(dCurr, "추석");
+            setChuseokName(dNext, "추석연휴");
+            chuseokGroup.push(dPrev, dCurr, dNext);
+          }
+        }
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      function applyMultiDaySubstitute(group) {
+        if (group.length === 0) return;
+        const groupKeys = new Set(group.map(toDateKey));
+        let needsSub = false;
+
+        for (const dt of group) {
+          const isSunday = dt.getDay() === 0;
+          let overlapsOtherHoliday = false;
+          for (const [m, d] of solarRules) {
+            if (dt.getMonth() === m - 1 && dt.getDate() === d) {
+              overlapsOtherHoliday = true;
+              break;
+            }
+          }
+          if (isSunday || overlapsOtherHoliday) {
+            needsSub = true;
+            break;
+          }
+        }
+
+        if (needsSub) {
+          let nextDay = addDays(group[group.length - 1], 1);
+          while (
+            nextDay.getDay() === 0 ||
+            nextDay.getDay() === 6 ||
+            holidayMap.has(toDateKey(nextDay)) ||
+            groupKeys.has(toDateKey(nextDay))
+          ) {
+            nextDay = addDays(nextDay, 1);
+          }
+          holidayMap.set(toDateKey(nextDay), "대체휴일");
+        }
+      }
+
+      applyMultiDaySubstitute(seollalGroup);
+      applyMultiDaySubstitute(chuseokGroup);
+
+      singleSubstituteTargets.sort((a, b) => a - b);
+
+      for (const dt of singleSubstituteTargets) {
+        const dow = dt.getDay();
+        const isWeekend = dow === 0 || dow === 6;
+
+        let sameDateCount = 0;
+        for (const [m, d] of solarRules) {
+          if (dt.getMonth() === m - 1 && dt.getDate() === d) sameDateCount++;
+        }
+        const { month: lm, day: ld, isLeap } = getLunarMonthDay(dt);
+        if (!isLeap && ((lm === 4 && ld === 8) || (lm === 1 && (ld === 1 || ld === 2)) || (lm === 8 && (ld === 14 || ld === 15 || ld === 16)))) {
+          sameDateCount++;
+        }
+        const tomorrowLunar = getLunarMonthDay(addDays(dt, 1));
+        if (!tomorrowLunar.isLeap && tomorrowLunar.month === 1 && tomorrowLunar.day === 1) {
+          sameDateCount++;
+        }
+
+        if (isWeekend || sameDateCount >= 2) {
+          let nextDay = addDays(dt, 1);
+          while (
+            nextDay.getDay() === 0 ||
+            nextDay.getDay() === 6 ||
+            holidayMap.has(toDateKey(nextDay))
+          ) {
+            nextDay = addDays(nextDay, 1);
+          }
+          holidayMap.set(toDateKey(nextDay), "대체휴일");
+        }
+      }
+
+      holidayCache.set(year, holidayMap);
+      return holidayMap;
+    }
+
+    function getKoreanHolidayName(year, monthOneBased, day) {
+      const holidays = getKoreanHolidaysForYear(year);
+      const key = `${year}-${String(monthOneBased).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      return holidays.get(key) || null;
+    }
+
+    function updateClockAndCalendar() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const date = now.getDate();
+      const dayIdx = now.getDay();
+      const shortDays = ["일", "월", "화", "수", "목", "금", "토"];
+
+      const hours = now.getHours();
+      const hourStr = String(hours).padStart(2, "0");
+      const minutes = String(now.getMinutes()).padStart(2, "0");
+
+      if (manualNightOverride === null) {
+        if (hours >= 22 || hours < 6) {
+          document.body.classList.add("night-mode");
+        } else {
+          document.body.classList.remove("night-mode");
+        }
+      }
+
+      document.getElementById("timeText").textContent = `${hourStr}:${minutes}`;
+
+      const dateKey = `${year}-${month}-${date}`;
+      if (dateKey !== lastRenderedDateKey) {
+        lastRenderedDateKey = dateKey;
+        renderCalendar(year, month - 1, date, shortDays[dayIdx]);
+      }
+    }
+
+    function renderCalendar(year, monthZeroBased, todayDate, todayWeekdayStr) {
+      const monthOneBased = monthZeroBased + 1;
+      document.getElementById("calMonthTitle").textContent = `${year}년 ${monthOneBased}월`;
+
+      const todayHolName = getKoreanHolidayName(year, monthOneBased, todayDate);
+      document.getElementById("calTodayBadge").textContent = todayHolName
+        ? `${todayDate}일 (${todayWeekdayStr}) · ${todayHolName}`
+        : `${todayDate}일 (${todayWeekdayStr})`;
+
+      const calGrid = document.getElementById("calGrid");
+      calGrid.innerHTML = "";
+
+      const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+      weekdays.forEach((w, idx) => {
+        const el = document.createElement("div");
+        el.className = "cal-weekday" + (idx === 0 ? " sun" : idx === 6 ? " sat" : "");
+        el.textContent = w;
+        calGrid.appendChild(el);
+      });
+
+      const firstDayOfWeek = new Date(year, monthZeroBased, 1).getDay();
+      const daysInMonth = new Date(year, monthZeroBased + 1, 0).getDate();
+
+      for (let i = 0; i < firstDayOfWeek; i++) {
+        const emptyEl = document.createElement("div");
+        emptyEl.className = "cal-day empty";
+        calGrid.appendChild(emptyEl);
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dayEl = document.createElement("div");
+        const col = (firstDayOfWeek + d - 1) % 7;
+        const holName = getKoreanHolidayName(year, monthOneBased, d);
+
+        let cls = "cal-day";
+        if (col === 0) cls += " sun";
+        if (col === 6) cls += " sat";
+        if (holName) cls += " holiday";
+        if (d === todayDate) cls += " today";
+        dayEl.className = cls;
+
+        const numSpan = document.createElement("span");
+        numSpan.className = "cal-num";
+        numSpan.textContent = d;
+        dayEl.appendChild(numSpan);
+
+        if (holName) {
+          const holSpan = document.createElement("span");
+          holSpan.className = "cal-hol-name";
+          holSpan.textContent = holName;
+          dayEl.appendChild(holSpan);
+        }
+
+        calGrid.appendChild(dayEl);
+      }
+    }
+
+    function decodeWeatherCode(code) {
+      if (code === 0) return { icon: "☀️", text: "맑음" };
+      if (code === 1) return { icon: "🌤️", text: "대체로 맑음" };
+      if (code === 2) return { icon: "⛅", text: "구름 조금" };
+      if (code === 3) return { icon: "☁️", text: "흐림" };
+      if (code === 45 || code === 48) return { icon: "🌫️", text: "안개" };
+      if ([51, 53, 55, 56, 57].includes(code)) return { icon: "🌦️", text: "이슬비" };
+      if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { icon: "🌧️", text: "비" };
+      if ([71, 73, 75, 77, 85, 86].includes(code)) return { icon: "❄️", text: "눈" };
+      if ([95, 96, 99].includes(code)) return { icon: "⛈️", text: "뇌우" };
+      return { icon: "🌡️", text: "정보 없음" };
+    }
+
+    function getPM10Grade(val) {
+      if (val <= 30) return { label: "좋음", color: "var(--aq-good)" };
+      if (val <= 80) return { label: "보통", color: "var(--aq-mod)" };
+      if (val <= 150) return { label: "나쁨", color: "var(--aq-bad)" };
+      return { label: "매우나쁨", color: "var(--aq-verybad)" };
+    }
+
+    function getPM25Grade(val) {
+      if (val <= 15) return { label: "좋음", color: "var(--aq-good)" };
+      if (val <= 35) return { label: "보통", color: "var(--aq-mod)" };
+      if (val <= 75) return { label: "나쁨", color: "var(--aq-bad)" };
+      return { label: "매우나쁨", color: "var(--aq-verybad)" };
+    }
+
+    async function getCoordinates() {
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          if (!navigator.geolocation) return reject("No geolocation");
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 6000,
+            maximumAge: 600000
+          });
+        });
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const cityName = await reverseGeocode(lat, lon);
+        return { lat, lon, name: cityName };
+      } catch (e) {
+        try {
+          const res = await fetch("https://ipapi.co/json/");
+          if (res.ok) {
+            const data = await res.json();
+            if (data.latitude && data.longitude) {
+              return {
+                lat: data.latitude,
+                lon: data.longitude,
+                name: data.city || data.region || "현재 위치"
+              };
+            }
+          }
+        } catch (ipErr) {}
+      }
+      return FALLBACK_COORDS;
+    }
+
+    async function reverseGeocode(lat, lon) {
+      try {
+        const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`;
+        const res = await fetch(url);
+        const data = await res.json();
+        return data.city || data.locality || data.principalSubdivision || "현재 위치";
+      } catch {
+        return "현재 위치";
+      }
+    }
+
+    async function fetchWeather() {
+      const coords = await getCoordinates();
+      document.getElementById("locationName").textContent = `📍 ${coords.name}`;
+
+      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4`;
+      const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${coords.lat}&longitude=${coords.lon}&current=pm10,pm2_5&timezone=auto`;
+
+      try {
+        const [weatherRes, airRes] = await Promise.all([
+          fetch(weatherUrl),
+          fetch(airUrl)
+        ]);
+
+        const data = await weatherRes.json();
+        const airData = await airRes.json();
+
+        const curTemp = Math.round(data.current.temperature_2m);
+        const curWeather = decodeWeatherCode(data.current.weather_code);
+        const todayLow = Math.round(data.daily.temperature_2m_min[0]);
+        const todayHigh = Math.round(data.daily.temperature_2m_max[0]);
+
+        document.getElementById("curIcon").textContent = curWeather.icon;
+        document.getElementById("curTemp").textContent = `${curTemp}°`;
+        document.getElementById("curDesc").textContent = curWeather.text;
+        document.getElementById("todayLow").textContent = `${todayLow}°`;
+        document.getElementById("todayHigh").textContent = `${todayHigh}°`;
+
+        if (airData && airData.current) {
+          const pm10 = Math.round(airData.current.pm10);
+          const pm25 = Math.round(airData.current.pm2_5);
+          const pm10Info = getPM10Grade(pm10);
+          const pm25Info = getPM25Grade(pm25);
+
+          const pm10Badge = document.getElementById("pm10Badge");
+          pm10Badge.textContent = pm10Info.label;
+          pm10Badge.style.backgroundColor = pm10Info.color;
+
+          const pm25Badge = document.getElementById("pm25Badge");
+          pm25Badge.textContent = pm25Info.label;
+          pm25Badge.style.backgroundColor = pm25Info.color;
+        }
+
+        const now = new Date();
+        const currentHourIndex = data.hourly.time.findIndex(t => new Date(t) >= now);
+        const startIdx = currentHourIndex >= 0 ? currentHourIndex : 0;
+        const hourlyGrid = document.getElementById("hourlyGrid");
+        hourlyGrid.innerHTML = "";
+
+        for (let step = 0; step < 4; step++) {
+          const idx = startIdx + step * 3;
+          if (idx < data.hourly.time.length) {
+            const dt = new Date(data.hourly.time[idx]);
+            const hr = dt.getHours();
+            const hTemp = Math.round(data.hourly.temperature_2m[idx]);
+            const prob = data.hourly.precipitation_probability[idx] ?? 0;
+
+            const hItem = document.createElement("div");
+            hItem.className = "hourly-item";
+            hItem.innerHTML = `
+              <div class="h-time">${hr}시</div>
+              <div class="h-temp">${hTemp}°</div>
+              <div class="h-prob">💧 ${prob}%</div>
+            `;
+            hourlyGrid.appendChild(hItem);
+          }
+        }
+
+        const shortDays = ["일", "월", "화", "수", "목", "금", "토"];
+        const forecastGrid = document.getElementById("forecastGrid");
+        forecastGrid.innerHTML = "";
+
+        for (let i = 1; i <= 3; i++) {
+          const dateObj = new Date(data.daily.time[i] + "T00:00:00");
+          const dateLabel = `${dateObj.getMonth() + 1}/${dateObj.getDate()}(${shortDays[dateObj.getDay()]})`;
+
+          const fWeather = decodeWeatherCode(data.daily.weather_code[i]);
+          const fLow = Math.round(data.daily.temperature_2m_min[i]);
+          const fHigh = Math.round(data.daily.temperature_2m_max[i]);
+
+          const item = document.createElement("div");
+          item.className = "forecast-item";
+          item.innerHTML = `
+            <div class="f-day">${dateLabel}</div>
+            <div class="f-icon">${fWeather.icon}</div>
+            <div class="f-temps">
+              <span class="low">${fLow}°</span> / <span class="high">${fHigh}°</span>
+            </div>
+          `;
+          forecastGrid.appendChild(item);
+        }
+
+        const updStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")} 기준`;
+        document.getElementById("updateTime").textContent = updStr;
+      } catch (err) {
+        document.getElementById("curDesc").textContent = "날씨 갱신 실패";
+      }
+    }
+
+    function shiftForBurnIn() {
+      const x = Math.floor(Math.random() * 9) - 4;
+      const y = Math.floor(Math.random() * 9) - 4;
+      document.getElementById("mainContainer").style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator) {
+          await navigator.wakeLock.request("screen");
+        }
+      } catch (e) {}
+    }
+
+    document.body.addEventListener("click", () => {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      manualNightOverride = !document.body.classList.contains("night-mode");
+      document.body.classList.toggle("night-mode", manualNightOverride);
+      requestWakeLock();
+    });
+
+    updateClockAndCalendar();
+    fetchWeather();
+    requestWakeLock();
+
+    setInterval(updateClockAndCalendar, 1000);
+    setInterval(fetchWeather, 30 * 60 * 1000);
+    setInterval(shiftForBurnIn, 60 * 1000);
+  </script>
+</body>
+</html>
